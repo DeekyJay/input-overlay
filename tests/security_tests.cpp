@@ -68,7 +68,6 @@ static void test_auth()
     /* Local overlays and native clients get in without a token */
     CHECK(check(req(true, nullptr, nullptr), token, false) == decision::allow);
     CHECK(check(req(true, "http://absolute", nullptr), token, false) == decision::allow);
-    CHECK(check(req(true, "null", nullptr), token, false) == decision::allow);
     CHECK(check(req(true, "file://", nullptr), token, false) == decision::allow);
     CHECK(check(req(true, "http://localhost:8080", nullptr), token, false) == decision::allow);
     CHECK(check(req(true, "HTTP://LOCALHOST", nullptr), token, false) == decision::allow);
@@ -83,8 +82,12 @@ static void test_auth()
     CHECK(check(req(true, "http://localhost:1234567", nullptr), token, false) == decision::deny_origin);
     CHECK(check(req(true, "http://absolute.evil.example", nullptr), token, false) == decision::deny_origin);
     CHECK(check(req(true, "", nullptr), token, false) == decision::deny_origin);
+    /* Opaque origins (sandboxed iframes, data: URLs) can come from any website */
+    CHECK(check(req(true, "null", nullptr), token, false) == decision::deny_origin);
+    CHECK(check(req(true, "NULL", nullptr), token, false) == decision::deny_origin);
     /* ...unless they have the token */
     CHECK(check(req(true, "https://evil.example", token.c_str()), token, false) == decision::allow);
+    CHECK(check(req(true, "null", token.c_str()), token, false) == decision::allow);
 
     /* Other machines always need the right token */
     CHECK(check(req(false, nullptr, nullptr), token, false) == decision::deny_token);

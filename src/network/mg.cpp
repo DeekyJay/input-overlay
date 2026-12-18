@@ -99,6 +99,8 @@ static void handle_handshake(struct mg_connection *c, struct mg_http_message *hm
     }
 
     mg_ws_upgrade(c, hm, nullptr);
+    if (!c->is_websocket)
+        return; /* not an upgrade request: mongoose has replied 426 and is closing it */
     c->data[0] = flag_ws;
 
     std::lock_guard<std::mutex> lock(poll_mutex);

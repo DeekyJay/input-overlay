@@ -15,8 +15,10 @@ anywhere unless you turn on the **websocket server** in its settings (off by def
 
 When the websocket server is on:
 - It listens on `127.0.0.1` (this computer only) unless you change the address.
-- Overlays on this computer (OBS browser sources, local HTML files) connect without a
-  token. Websites open in a browser can't connect, so they can't read your keystrokes.
+- Overlays on this computer (OBS browser sources, pages served from localhost, local
+  HTML files opened in Chrome or Edge) connect without a token. Websites open in a
+  browser can't connect, so they can't read your keystrokes. Local HTML files opened in
+  Firefox report no origin (`null`), which websites can fake, so they need the token.
 - Anything else, including every client on another computer, needs the access token
   shown in the settings: add `?token=<access token>` to the websocket address.
   The bundled HTML overlays pass `?token=` from their own address through.

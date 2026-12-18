@@ -92,34 +92,42 @@ void process_remote_event(struct mg_connection *ws, unsigned char *bytes, size_t
         return;
     }
 
-    input_data *client_data{};
+    using entry = decltype(remote_data)::value_type;
+    entry *client{};
 
-    // To prevent a map lookup for every event
-    // we save the input_data pointer in fn_data
-    // the shared pointer has a longer lifetime than the websocket connection
-    // so this should be fine, if we clean up remote_data at some point
-    // we'd have to make sure that the websocket doesn't exist anymore
+    // A connection is bound to the client name in its first packet: fn_data
+    // keeps a pointer to that remote_data entry, which also saves a map lookup
+    // for every packet. Entries are never erased and unordered_map nodes don't
+    // move on rehash, so the pointer outlives the connection. If remote_data
+    // is ever cleaned up we'd have to make sure the websocket is gone first.
     if (ws->fn_data) {
-        client_data = static_cast<input_data *>(ws->fn_data);
+        client = static_cast<entry *>(ws->fn_data);
     } else {
         std::lock_guard<std::mutex> lock(remote_data_map_mutex);
-        auto const &data = remote_data.find(packet.client_name);
+        auto data = remote_data.find(packet.client_name);
         if (data == remote_data.end()) {
             if (remote_data.size() >= max_remote_clients) {
                 bwarn("Ignoring remote client '%s': already tracking %zu clients", packet.client_name.c_str(),
                       remote_data.size());
                 return;
             }
-            auto new_data = std::make_shared<input_data>();
-            remote_data[packet.client_name] = new_data;
-            client_data = new_data.get();
-        } else {
-            client_data = data->second.get();
+            data = remote_data.emplace(packet.client_name, std::make_shared<input_data>()).first;
         }
-        ws->fn_data = (void *)client_data;
+        client = &*data;
+        ws->fn_data = client;
     }
+
+    /* Events are attributed by name, so one connection can't speak for other clients */
+    if (packet.client_name != client->first) {
+        bwarn("Closing connection from remote client '%s': it switched its name to '%s'", client->first.c_str(),
+              packet.client_name.c_str());
+        ws->is_draining = 1;
+        return;
+    }
+
+    input_data *client_data = client->second.get();
     auto const blocked = io_config::io_window_filters.input_blocked();
-    const auto &client_name = packet.client_name;
+    const auto &client_name = client->first;
 
     for (auto &event : packet.events) {
         if (event.kind == remote_protocol::event_kind::uiohook) {

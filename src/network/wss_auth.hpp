@@ -89,9 +89,12 @@ inline bool is_trusted_local_origin(const std::string &raw_origin)
 {
     const auto origin = to_lower(raw_origin);
 
-    /* file:// pages report "null" (or "file://" in some browsers);
-     * OBS browser sources with "Local file" checked use http://absolute */
-    if (origin == "null" || origin == "file://" || origin == "http://absolute")
+    /* OBS browser sources with "Local file" checked use http://absolute,
+     * Chromium reports file:// pages as "file://".
+     * "null" is deliberately not trusted: any website can produce it with a
+     * sandboxed iframe or a data: URL. Pages that send it (e.g. file:// pages
+     * in Firefox) have to pass ?token= instead. */
+    if (origin == "file://" || origin == "http://absolute")
         return true;
 
     std::string rest;
