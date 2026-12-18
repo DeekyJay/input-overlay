@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - main
       - dev
       - 'release/**'
     tags:
@@ -23,6 +24,10 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     needs: build-project
+    permissions:
+      contents: write     # create the draft release
+      id-token: write     # sign the build provenance attestations
+      attestations: write # store them on GitHub
     defaults:
       run:
         shell: bash
@@ -110,6 +115,25 @@ jobs:
             echo "    ${file##*/}: $(sha256sum "${file}" | cut -d " " -f 1)" >> ${{ github.workspace }}/CHECKSUMS.txt
           done
 
+          # Same hashes in the format `sha256sum -c SHA256SUMS` checks
+          pushd ${{ github.workspace }}
+          sha256sum @(*.exe|*.deb|*.ddeb|*.pkg|*.tar.xz|*.zip) > SHA256SUMS
+          popd
+
+      - name: Attest Build Provenance 🔏
+        if: fromJSON(steps.check.outputs.validTag)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          # Lets anyone check a download was built by this repository's CI:
+          #   gh attestation verify <file> --repo <owner>/input-overlay
+          subject-path: |
+            ${{ github.workspace }}/*.exe
+            ${{ github.workspace }}/*.zip
+            ${{ github.workspace }}/*.pkg
+            ${{ github.workspace }}/*.deb
+            ${{ github.workspace }}/*.ddeb
+            ${{ github.workspace }}/*.tar.xz
+
       - name: Create Release 🛫
         if: fromJSON(steps.check.outputs.validTag)
         id: create_release
@@ -121,6 +145,7 @@ jobs:
           name: ${{ needs.build-project.outputs.pluginName }} ${{ steps.check.outputs.version }}
           body_path: ${{ github.workspace }}/CHECKSUMS.txt
           files: |
+            ${{ github.workspace }}/SHA256SUMS
             ${{ github.workspace }}/*.exe
             ${{ github.workspace }}/*.zip
             ${{ github.workspace }}/*.pkg

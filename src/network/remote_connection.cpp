@@ -20,7 +20,7 @@
 #include "websocket_server.hpp"
 #include "../util/log.h"
 #include "../util/config.hpp"
-#include <buffer.hpp>
+#include <remote_protocol.hpp>
 #include <obs-module.h>
 #include <util/platform.h>
 #include <thread>
@@ -43,6 +43,10 @@ void iterate_ips(char *buf, DWORD buflen);
 #endif
 
 namespace network {
+/* Caps on what a remote client can make the plugin keep in memory */
+constexpr size_t max_remote_clients = 32;
+constexpr size_t max_remote_gamepads = 16;
+
 bool local_input = false; /* True if either of the local hooks is running */
 std::mutex remote_data_map_mutex;
 std::unordered_map<std::string, std::shared_ptr<input_data>> remote_data;
@@ -54,8 +58,9 @@ QString get_local_ip()
 #if _WIN32
     iterate_ips(local_ip, 64);
 #elif __linux__
-    struct ifaddrs *addrs;
-    getifaddrs(&addrs);
+    struct ifaddrs *addrs = nullptr;
+    if (getifaddrs(&addrs) != 0)
+        return local_ip;
     struct ifaddrs *tmp = addrs;
     while (tmp) {
         if (tmp->ifa_addr && tmp->ifa_addr->sa_family == AF_INET) {
@@ -67,98 +72,116 @@ QString get_local_ip()
         }
         tmp = tmp->ifa_next;
     }
+    freeifaddrs(addrs);
 #endif
     return local_ip;
 }
 
+/* Looks up without inserting, so made-up device ids can't grow the map */
+static std::string gamepad_name_for(input_data *data, SDL_JoystickID id)
+{
+    auto it = data->remote_gamepad_names.find(id);
+    return it == data->remote_gamepad_names.end() ? std::string() : it->second;
+}
+
 void process_remote_event(struct mg_connection *ws, unsigned char *bytes, size_t len)
 {
-    buffer b(bytes, len);
-    auto *name = (char *)b.read(64);
-    if (!name)
+    remote_protocol::packet packet;
+    if (!remote_protocol::parse(bytes, len, packet)) {
+        bwarn("Dropping malformed input packet from remote client '%s'", packet.client_name.c_str());
         return;
-    std::string client_name = name;
-    input_data *client_data{};
+    }
 
-    // To prevent a map lookup for every event
-    // we save the input_data pointer in fn_data
-    // the shared pointer has a longer lifetime than the websocket connection
-    // so this should be fine, if we clean up remote_data at some point
-    // we'd have to make sure that the websocket doesn't exist anymore
+    using entry = decltype(remote_data)::value_type;
+    entry *client{};
+
+    // A connection is bound to the client name in its first packet: fn_data
+    // keeps a pointer to that remote_data entry, which also saves a map lookup
+    // for every packet. Entries are never erased and unordered_map nodes don't
+    // move on rehash, so the pointer outlives the connection. If remote_data
+    // is ever cleaned up we'd have to make sure the websocket is gone first.
     if (ws->fn_data) {
-        client_data = static_cast<input_data *>(ws->fn_data);
+        client = static_cast<entry *>(ws->fn_data);
     } else {
         std::lock_guard<std::mutex> lock(remote_data_map_mutex);
-        auto const &data = remote_data.find(client_name);
+        auto data = remote_data.find(packet.client_name);
         if (data == remote_data.end()) {
-            auto new_data = std::make_shared<input_data>();
-            remote_data[client_name] = new_data;
-            client_data = new_data.get();
-        } else {
-            client_data = data->second.get();
+            if (remote_data.size() >= max_remote_clients) {
+                bwarn("Ignoring remote client '%s': already tracking %zu clients", packet.client_name.c_str(),
+                      remote_data.size());
+                return;
+            }
+            data = remote_data.emplace(packet.client_name, std::make_shared<input_data>()).first;
         }
-        ws->fn_data = (void *)client_data;
+        client = &*data;
+        ws->fn_data = client;
     }
-    auto const blocked = io_config::io_window_filters.input_blocked();
 
-    while (b.data_left() > 0) {
-        auto type = b.read<uint8_t>();
-        if (*type == 0) { // uiohook event
-            uiohook_event *ev{};
-            ev = b.read<uiohook_event>();
-            if (!ev)
-                break;
+    /* Events are attributed by name, so one connection can't speak for other clients */
+    if (packet.client_name != client->first) {
+        bwarn("Closing connection from remote client '%s': it switched its name to '%s'", client->first.c_str(),
+              packet.client_name.c_str());
+        ws->is_draining = 1;
+        return;
+    }
+
+    input_data *client_data = client->second.get();
+    auto const blocked = io_config::io_window_filters.input_blocked();
+    const auto &client_name = client->first;
+
+    for (auto &event : packet.events) {
+        if (event.kind == remote_protocol::event_kind::uiohook) {
+            auto *ev = &event.uiohook;
             std::lock_guard<std::mutex> lock(client_data->m_mutex);
             client_data->dispatch_uiohook_event(ev);
 
             if (!blocked)
                 wss::dispatch_uiohook_event(ev, client_name);
-        } else {
-            SDL_Event *ev{};
-            ev = b.read<SDL_Event>();
-            if (!ev)
-                break;
-            switch (ev->type) {
-            case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
-                std::lock_guard<std::mutex> lock(client_data->m_mutex);
-                auto name = client_data->remote_gamepad_names[ev->gdevice.which];
-                client_data->gamepad_axis[name][ev->gaxis.axis] = static_cast<float>(ev->gaxis.value) / INT16_MAX;
-            } break;
-            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            case SDL_EVENT_GAMEPAD_BUTTON_UP: {
-                std::lock_guard<std::mutex> lock(client_data->m_mutex);
-                auto name = client_data->remote_gamepad_names[ev->gdevice.which];
-                client_data->gamepad_buttons[name][ev->gbutton.button] = ev->gbutton.down;
-            } break;
-            case SDL_EVENT_GAMEPAD_ADDED: {
-                uint8_t *len2 = b.read<uint8_t>();
-                if (len) {
-                    char *gamepad_name = (char *)b.read(*len2);
-                    if (gamepad_name) {
-                        binfo("Gamepad '%s' connected to '%s'", gamepad_name, client_name.c_str());
-                        std::lock_guard<std::mutex> lock(client_data->m_mutex);
-                        client_data->remote_gamepad_names[ev->gdevice.which] = gamepad_name;
-                    }
-                }
-                break;
-            }
-            case SDL_EVENT_GAMEPAD_REMOVED: {
-                {
-                    std::lock_guard<std::mutex> lock(client_data->m_mutex);
-                    auto gamepad_name = client_data->remote_gamepad_names[ev->gdevice.which];
-                    binfo("Gamepad '%s' disconnected from '%s'", gamepad_name.c_str(), client_name.c_str());
-                    client_data->remote_gamepad_names.erase(ev->gdevice.which);
-                    client_data->gamepad_buttons.erase(gamepad_name);
-                    client_data->gamepad_axis.erase(gamepad_name);
-                }
-                break;
-            }
-            }
+            continue;
+        }
 
-            if (!blocked) {
-                std::lock_guard<std::mutex> lock(client_data->m_mutex);
-                wss::dispatch_sdl_event(ev, client_name, client_data);
+        /* The parser has checked the event type and that axis and button
+         * indexes fit the arrays they are stored in */
+        auto *ev = &event.sdl;
+        switch (ev->type) {
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+            std::lock_guard<std::mutex> lock(client_data->m_mutex);
+            auto name = gamepad_name_for(client_data, ev->gdevice.which);
+            client_data->gamepad_axis[name][ev->gaxis.axis] = static_cast<float>(ev->gaxis.value) / INT16_MAX;
+        } break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+            std::lock_guard<std::mutex> lock(client_data->m_mutex);
+            auto name = gamepad_name_for(client_data, ev->gdevice.which);
+            client_data->gamepad_buttons[name][ev->gbutton.button] = ev->gbutton.down;
+        } break;
+        case SDL_EVENT_GAMEPAD_ADDED: {
+            std::lock_guard<std::mutex> lock(client_data->m_mutex);
+            if (client_data->remote_gamepad_names.size() >= max_remote_gamepads &&
+                !client_data->remote_gamepad_names.count(ev->gdevice.which)) {
+                bwarn("Ignoring gamepad from '%s': too many gamepads", client_name.c_str());
+                continue;
             }
+            binfo("Gamepad '%s' connected to '%s'", event.gamepad_name.c_str(), client_name.c_str());
+            client_data->remote_gamepad_names[ev->gdevice.which] = event.gamepad_name;
+            break;
+        }
+        case SDL_EVENT_GAMEPAD_REMOVED: {
+            std::lock_guard<std::mutex> lock(client_data->m_mutex);
+            auto gamepad_name = gamepad_name_for(client_data, ev->gdevice.which);
+            binfo("Gamepad '%s' disconnected from '%s'", gamepad_name.c_str(), client_name.c_str());
+            client_data->remote_gamepad_names.erase(ev->gdevice.which);
+            client_data->gamepad_buttons.erase(gamepad_name);
+            client_data->gamepad_axis.erase(gamepad_name);
+            break;
+        }
+        default:
+            continue;
+        }
+
+        if (!blocked) {
+            std::lock_guard<std::mutex> lock(client_data->m_mutex);
+            wss::dispatch_sdl_event(ev, client_name, client_data);
         }
     }
 }
@@ -186,6 +209,8 @@ void iterate_ips(char *buf, DWORD buflen)
     }
     if (result != NO_ERROR) {
         printf("GetAdaptersAddresses failed: %d\n", result);
+        free(addresses);
+        WSACleanup();
         return;
     }
 

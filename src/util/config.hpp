@@ -22,6 +22,7 @@
 #include <mutex>
 #include <util/config-file.h>
 #include <atomic>
+#include <string>
 
 #define CDEF_STR(id, value) config_set_default_string(io_config::instance, S_REGION, id, value)
 #define CDEF_INT(id, value) config_set_default_int(io_config::instance, S_REGION, id, value)
@@ -63,6 +64,17 @@ extern uint16_t server_refresh_rate;
 extern uint16_t server_port;
 extern uint16_t wss_port;
 extern std::string wss_bind_address;
+/* Accept input events sent by io_client over the websocket server */
+extern std::atomic<bool> wss_accept_remote_input;
+/* Require the token from every client, even local overlays */
+extern std::atomic<bool> wss_require_token;
+
+/* The token is read on the websocket thread and changed from the settings
+ * dialog, so it's only reachable through these thread safe accessors */
+extern std::string get_wss_token();
+extern void set_wss_token(const std::string &token);
+/* 32 random bytes from the system's secure random generator, as hex */
+extern std::string generate_wss_token();
 
 extern void set_defaults();
 

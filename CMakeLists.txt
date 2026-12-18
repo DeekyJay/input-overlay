@@ -203,6 +203,7 @@ target_sources(
     src/network/remote_connection.hpp
     src/network/mg.cpp
     src/network/mg.hpp
+    src/network/wss_auth.hpp
     src/util/config.cpp
     src/util/config.hpp
     src/util/input_filter.cpp
@@ -215,8 +216,18 @@ target_sources(
     src/gui/io_settings_dialog.ui
     ${input-overlay_PLATFORM_SOURCES}
     ${COMMON_HEADERS}/input_data.cpp
+    ${COMMON_HEADERS}/remote_protocol.hpp
     ${MONGOOSE_SOURCE}
 )
+
+# Bounds how much a single websocket client can make mongoose buffer
+target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE MG_MAX_RECV_SIZE=262144)
+# Third-party code: keep its warnings visible but don't fail the build on them
+if(MSVC)
+  set_source_files_properties(${MONGOOSE_SOURCE} PROPERTIES COMPILE_OPTIONS "/WX-")
+else()
+  set_source_files_properties(${MONGOOSE_SOURCE} PROPERTIES COMPILE_OPTIONS "-Wno-error")
+endif()
 
 if (UNIX AND NOT APPLE)
   target_sources(

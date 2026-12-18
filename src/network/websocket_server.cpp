@@ -39,7 +39,7 @@ bool start()
     url = url.append(std::to_string(port));
     auto result = mg::start(url);
     if (result) {
-        binfo("Starting websocket server on localhost:%li", port);
+        binfo("Starting websocket server on %s:%li", io_config::wss_bind_address.c_str(), port);
         state = true;
     }
     return result;
@@ -133,7 +133,7 @@ void dispatch_uiohook_event(const uiohook_event *e, const std::string &source_na
 
 void dispatch_sdl_event(const SDL_Event *e, const std::string &source_name, input_data *data)
 {
-    if (!mg::can_queue_message())
+    if (!mg::can_queue_message()) /* cheap check before building the message */
         return;
     static thread_local std::unordered_map<std::string, double[SDL_GAMEPAD_AXIS_COUNT]> last_axis;
     QJsonObject obj;
@@ -152,6 +152,8 @@ void dispatch_sdl_event(const SDL_Event *e, const std::string &source_name, inpu
         // we don't have the name anymore
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        if (e->gaxis.axis >= SDL_GAMEPAD_AXIS_COUNT)
+            return;
         // ignore small axis values
         axis = double(e->gaxis.value / double(INT16_MAX));
         if (std::abs(axis - last_axis[source_name][e->gaxis.axis]) < 0.003)
@@ -181,7 +183,8 @@ void dispatch_sdl_event(const SDL_Event *e, const std::string &source_name, inpu
     QJsonDocument doc(obj);
     auto j = QString(doc.toJson(QJsonDocument::Compact));
     std::lock_guard<std::mutex> lock(mg::poll_mutex);
-    mg::queue_message(qt_to_utf8(j));
+    if (mg::can_queue_message())
+        mg::queue_message(qt_to_utf8(j));
 }
 
 }

@@ -1,0 +1,24 @@
+name: Security Tests
+run-name: ${{ github.ref_name }} security tests 🔒
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security-tests:
+    name: Websocket auth and input parser 🔒
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build with AddressSanitizer and UBSan 🧱
+        run: |
+          cmake -S tests -B build-tests -DCMAKE_BUILD_TYPE=Debug -DIO_TESTS_ASAN=ON
+          cmake --build build-tests
+
+      - name: Run 🧪
+        run: ctest --test-dir build-tests --output-on-failure

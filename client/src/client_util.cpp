@@ -59,6 +59,7 @@ bool parse_arguments(int argc, char **args)
         OPT_STRING('a', "address", &cfg.websocket_address,
                    "websocket host address (e.g. ws://localhost:16899/)(required)", NULL, 0, 0),
         OPT_STRING('n', "name", &user_name, "name of this client (required)", NULL, 0, 0),
+        OPT_STRING('t', "token", &cfg.token, "access token from the input-overlay settings in OBS", NULL, 0, 0),
         OPT_BOOLEAN('k', "keyboard", &cfg.monitor_keyboard, "enable keyboard hook", NULL, 0, 0),
         OPT_BOOLEAN('m', "mouse", &cfg.monitor_mouse, "enable mouse hook", NULL, 0, 0),
         OPT_BOOLEAN('g', "gamepad", &cfg.monitor_gamepad, "enable gamepad hook", NULL, 0, 0),
@@ -77,7 +78,20 @@ bool parse_arguments(int argc, char **args)
         return false;
     }
 
-    memcpy(cfg.username, user_name, std::min<size_t>(strlen(user_name), 64ul));
+    /* Leave room for the terminating NUL, the plugin reads at most 64 bytes */
+    memset(cfg.username, 0, sizeof(cfg.username));
+    memcpy(cfg.username, user_name, std::min<size_t>(strlen(user_name), sizeof(cfg.username) - 1));
+
+    cfg.full_address = cfg.websocket_address;
+    if (cfg.token && *cfg.token) {
+        cfg.full_address += strchr(cfg.websocket_address, '?') ? "&token=" : "?token=";
+        cfg.full_address += cfg.token;
+    }
+    const std::string addr = cfg.websocket_address;
+    const bool local = addr.find("://localhost") != std::string::npos ||
+                       addr.find("://127.") != std::string::npos || addr.find("://[::1]") != std::string::npos;
+    if (!local)
+        binfo("Warning: traffic to %s is not encrypted, only use this on networks you trust", cfg.websocket_address);
 
     binfo("io_client configuration:");
     binfo(" Host:     %s", cfg.websocket_address);
