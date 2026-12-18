@@ -210,7 +210,7 @@ io_settings_dialog::~io_settings_dialog()
 
 void io_settings_dialog::OpenGitHub()
 {
-    QDesktopServices::openUrl(QUrl("https://github.com/univrsal/input-overlay"));
+    QDesktopServices::openUrl(QUrl("https://github.com/DeekyJay/input-overlay"));
 }
 
 void io_settings_dialog::OpenForums()

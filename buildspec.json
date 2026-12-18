@@ -37,11 +37,11 @@
         }
     },
     "name": "input-overlay",
-    "displayName": "Input Overlay",
+    "displayName": "Input Overlay (DeekyJay fork)",
     "version": "5.1.3",
-    "author": "univrsal",
-    "website": "https://vrsal.cc",
-    "email": "contact@vrsal.xyz",
+    "author": "DeekyJay (fork of univrsal/input-overlay)",
+    "website": "https://github.com/DeekyJay/input-overlay",
+    "email": "6782859+DeekyJay@users.noreply.github.com",
     "uuids": {
         "windowsApp": "7fe1c9de-d8c4-4e84-85bf-e7d61661ff58"
     }
