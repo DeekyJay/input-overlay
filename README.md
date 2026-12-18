@@ -1,10 +1,18 @@
 ![logo](./docs/io.png)
 
-[![Push to master](https://github.com/univrsal/input-overlay/actions/workflows/push.yaml/badge.svg)](https://github.com/univrsal/input-overlay/actions/workflows/push.yaml)
+[![Push to main](https://github.com/DeekyJay/input-overlay/actions/workflows/push.yaml/badge.svg)](https://github.com/DeekyJay/input-overlay/actions/workflows/push.yaml)
+[![Security tests](https://github.com/DeekyJay/input-overlay/actions/workflows/security-tests.yaml/badge.svg)](https://github.com/DeekyJay/input-overlay/actions/workflows/security-tests.yaml)
+
+> **This is DeekyJay's security-hardened fork of
+> [univrsal/input-overlay](https://github.com/univrsal/input-overlay).**
+> input-overlay was created by univrsal; this fork is maintained by Derek Jensen
+> ([DeekyJay](https://github.com/DeekyJay)) and adds the security changes described
+> [below](#security). Problems with this fork's builds should not be reported upstream.
 
 Show keyboard, mouse and gamepad input on stream.\
 Available for OBS Studio on Windows and Linux (64bit).
-Head over to [releases](https://github.com/univrsal/input-overlay/releases) for binaries.
+Head over to [releases](https://github.com/DeekyJay/input-overlay/releases) for this fork's binaries
+(upstream releases are [here](https://github.com/univrsal/input-overlay/releases)).
 
 ## [Wiki](https://github.com/univrsal/input-overlay/wiki)
 ## [Installation](https://github.com/univrsal/input-overlay/wiki/Installation)
