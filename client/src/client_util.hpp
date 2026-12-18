@@ -19,6 +19,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #define blograw(level, fmt, ...) printf("%s: " fmt, level, ##__VA_ARGS__)
 #define blog(level, fmt, ...) printf("%s: " fmt "\n", level, ##__VA_ARGS__)
@@ -32,8 +33,10 @@ typedef struct {
     bool monitor_gamepad;
     bool monitor_mouse;
     bool monitor_keyboard;
-    char username[64];
+    char username[64]; /* always NUL-terminated */
     char *websocket_address;
+    char *token;
+    std::string full_address; /* websocket_address with ?token=... added */
 } config;
 
 extern config cfg;

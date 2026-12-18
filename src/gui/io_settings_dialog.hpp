@@ -66,6 +66,10 @@ private Q_SLOTS:
 
     void RefreshUi();
 
+    void CopyToken();
+
+    void RegenerateToken();
+
 private:
     void LoadValues();
 

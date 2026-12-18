@@ -33,7 +33,7 @@ std::atomic<bool> status{false}, connected{false};
 std::thread network_thread;
 struct mg_mgr mgr;
 
-static void fn(struct mg_connection *c, int ev, void *ev_data, void *fn_data)
+static void fn(struct mg_connection *c, int ev, void *ev_data)
 {
     if (ev == MG_EV_ERROR) {
         berr("%p %s", c->fd, (char *)ev_data);
@@ -43,7 +43,7 @@ static void fn(struct mg_connection *c, int ev, void *ev_data, void *fn_data)
         //        mg_ws_send(c, "hello", 5, WEBSOCKET_OP_TEXT);
     } else if (ev == MG_EV_WS_MSG) {
         //        struct mg_ws_message *wm = (struct mg_ws_message *)ev_data;
-        //        binfo("WSS: [%.*s]\n", (int)wm->data.len, wm->data.ptr);
+        //        binfo("WSS: [%.*s]\n", (int)wm->data.len, wm->data.buf);
     }
 
     if (ev == MG_EV_ERROR || ev == MG_EV_CLOSE) {
@@ -83,10 +83,19 @@ inline const char *controller_description(int index)
 }
 bool start()
 {
-    mg_log_set_callback(
-        [](const void *data, size_t len, void *) {
-            if (len > 0 && strcmp((char *)data, "\n") != 0)
-                binfo("%.*s", (int)len, (char *)data);
+    /* Mongoose logs one character at a time; print whole lines. Errors only,
+     * debug output would include the request line with the token. */
+    mg_log_set(MG_LL_ERROR);
+    mg_log_set_fn(
+        [](char ch, void *) {
+            static std::string line;
+            if (ch == '\n') {
+                if (!line.empty())
+                    binfo("%s", line.c_str());
+                line.clear();
+            } else if (line.size() < 512) {
+                line.push_back(ch);
+            }
         },
         nullptr);
     if (status)
@@ -102,7 +111,7 @@ bool start()
         // 6 gamepad axis, 64byte username and 1 byte packet type
         buf.resize(sizeof(uint16_t) * (16 + 5 + (21 * 4)) + sizeof(float) * 6 + 65);
         mg_mgr_init(&mgr);
-        c = mg_ws_connect(&mgr, util::cfg.websocket_address, fn, nullptr, nullptr);
+        c = mg_ws_connect(&mgr, util::cfg.full_address.c_str(), fn, nullptr, nullptr);
 
         while (c && status) {
             mg_mgr_poll(&mgr, 5);
@@ -131,9 +140,12 @@ bool start()
                         buf.write(event);
                         if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
                             auto *name = SDL_GetGamepadNameForID(event.gdevice.which);
-                            std::string full_name =
-                                name + std::string(" - ") + controller_description(event.gdevice.which);
-                            buf.write<uint8_t>(full_name.length());
+                            std::string full_name = (name ? name : "Unknown") + std::string(" - ") +
+                                                    controller_description(event.gdevice.which);
+                            /* The length is sent as one byte, so the name must fit in 255 */
+                            if (full_name.length() > 255)
+                                full_name.resize(255);
+                            buf.write<uint8_t>(static_cast<uint8_t>(full_name.length()));
                             buf.write(full_name.c_str(), full_name.length());
                         }
                     }

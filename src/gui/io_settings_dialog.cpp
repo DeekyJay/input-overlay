@@ -28,6 +28,8 @@
 #include <obs-module.h>
 #include <string>
 #include <QMessageBox>
+#include <QClipboard>
+#include <QGuiApplication>
 
 #ifndef GIT_COMMIT_HASH
 #define GIT_COMMIT_HASH "unknown"
@@ -53,6 +55,8 @@ io_settings_dialog::io_settings_dialog(QWidget *parent) : QDialog(parent, Qt::Di
     connect(ui->btn_refresh_cb, &QPushButton::clicked, this, &io_settings_dialog::RefreshWindowList);
     connect(ui->btn_add, &QPushButton::clicked, this, &io_settings_dialog::AddFilter);
     connect(ui->btn_remove, &QPushButton::clicked, this, &io_settings_dialog::RemoveFilter);
+    connect(ui->btn_copy_token, &QPushButton::clicked, this, &io_settings_dialog::CopyToken);
+    connect(ui->btn_regen_token, &QPushButton::clicked, this, &io_settings_dialog::RegenerateToken);
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     connect(ui->cb_enable_control, &QCheckBox::checkStateChanged, this,
@@ -109,6 +113,9 @@ void io_settings_dialog::LoadValues()
     ui->cb_ds_enhanced->setChecked(io_config::ds_enhanced_mode);
     ui->cb_log->setChecked(io_config::log_flag);
     ui->txt_bind_address->setText(utf8_to_qt(io_config::wss_bind_address.c_str()));
+    ui->txt_wss_token->setText(utf8_to_qt(io_config::get_wss_token().c_str()));
+    ui->cb_wss_require_token->setChecked(io_config::wss_require_token);
+    ui->cb_wss_remote_input->setChecked(io_config::wss_accept_remote_input);
 
     CbWssStateChanged(io_config::enable_websocket_server);
     CbInputControlStateChanged(io_config::enable_input_control);
@@ -185,6 +192,11 @@ void io_settings_dialog::FormAccepted()
     io_config::enable_websocket_server = ui->cb_enable_wss->isChecked();
     io_config::wss_bind_address = qt_to_utf8(ui->txt_bind_address->text());
     io_config::wss_port = static_cast<uint16_t>(ui->sb_wss_port->value());
+    io_config::wss_require_token = ui->cb_wss_require_token->isChecked();
+    io_config::wss_accept_remote_input = ui->cb_wss_remote_input->isChecked();
+    const std::string token = qt_to_utf8(ui->txt_wss_token->text());
+    if (token.size() >= 32)
+        io_config::set_wss_token(token);
     io_config::ds_enhanced_mode = ui->cb_ds_enhanced->isChecked();
     io_config::save();
 }
@@ -211,6 +223,22 @@ void io_settings_dialog::CbWssStateChanged(int state)
     ui->sb_wss_port->setEnabled(state);
     ui->cb_log->setEnabled(state);
     ui->txt_bind_address->setEnabled(state);
+    ui->txt_wss_token->setEnabled(state);
+    ui->btn_copy_token->setEnabled(state);
+    ui->btn_regen_token->setEnabled(state);
+    ui->cb_wss_require_token->setEnabled(state);
+    ui->cb_wss_remote_input->setEnabled(state);
+}
+
+void io_settings_dialog::CopyToken()
+{
+    QGuiApplication::clipboard()->setText(ui->txt_wss_token->text());
+}
+
+void io_settings_dialog::RegenerateToken()
+{
+    /* Takes effect for new connections once the dialog is accepted */
+    ui->txt_wss_token->setText(utf8_to_qt(io_config::generate_wss_token().c_str()));
 }
 
 void io_settings_dialog::CbDSEnhancedModeChanged(int state) {}

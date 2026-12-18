@@ -10,6 +10,8 @@ mark_as_advanced(JSON_11_HEADER)
 mark_as_advanced(JSON_11_SOURCE)
 
 if (WIN32 OR WIN64)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/verify-sdl3.cmake")
+    verify_sdl3_binaries("${CMAKE_CURRENT_SOURCE_DIR}/sdl3/bin")
     if(CMAKE_SIZEOF_VOID_P EQUAL 8)
         set(SDL3_LIBRARIES "${CMAKE_CURRENT_SOURCE_DIR}/sdl3/bin/x64/SDL3.lib" CACHE STRING "" FORCE)
         set(SDL3_DLLS "${CMAKE_CURRENT_SOURCE_DIR}/sdl3/bin/x64/SDL3.dll" CACHE STRING "" FORCE)
@@ -30,8 +32,7 @@ else ()
         FetchContent_Declare(
             SDL3
             GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-            GIT_TAG release-3.2.22
-            GIT_SHALLOW TRUE
+            GIT_TAG a96677bdf6b4acb84af4ec294e5f60a4e8cbbe03 # release-3.2.22
         )
         set(SDL_SHARED ON CACHE BOOL "" FORCE)
         set(SDL_STATIC OFF CACHE BOOL "" FORCE)

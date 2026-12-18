@@ -8,8 +8,33 @@ Head over to [releases](https://github.com/univrsal/input-overlay/releases) for 
 
 ## [Wiki](https://github.com/univrsal/input-overlay/wiki)
 ## [Installation](https://github.com/univrsal/input-overlay/wiki/Installation)
+## Security
+input-overlay reads all keyboard, mouse and gamepad input on the computer, the same
+way a keylogger does; that's how it can show your input. It doesn't send that input
+anywhere unless you turn on the **websocket server** in its settings (off by default).
+
+When the websocket server is on:
+- It listens on `127.0.0.1` (this computer only) unless you change the address.
+- Overlays on this computer (OBS browser sources, local HTML files) connect without a
+  token. Websites open in a browser can't connect, so they can't read your keystrokes.
+- Anything else, including every client on another computer, needs the access token
+  shown in the settings: add `?token=<access token>` to the websocket address.
+  The bundled HTML overlays pass `?token=` from their own address through.
+- Input sent by io_client is ignored unless "Accept input from io_client" is on.
+- Traffic is not encrypted. Only listen on a LAN address on networks you trust, or
+  tunnel the connection (SSH, WireGuard, Tailscale) and keep `127.0.0.1`.
+
+Release downloads come with a `SHA256SUMS` file and a signed build provenance
+attestation. To check a file was built by this repository's GitHub Actions:
+```
+gh attestation verify input-overlay-<version>-windows-x64-Installer.exe --repo <owner>/input-overlay
+```
+The Windows installer isn't Authenticode signed, so Windows SmartScreen may warn about it.
+The bundled SDL3 binaries are the official release files, checked at build time; see
+[deps/sdl3/PROVENANCE.md](deps/sdl3/PROVENANCE.md).
+
 ## Credits
-input-overlay depends on [libuiohook](https://github.com/kwhat/libuiohook) by [kwhat](https://github.com/kwhat) licensed under the [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.txt), [mongoose](https://github.com/cesanta/mongoose) licensed under the [GNU General Public License v2.0](https://www.gnu.org/licenses/gpl-2.0.txt), [SDL2](https://libsdl.org) licensed under the [zlib license](https://www.zlib.net/zlib_license.html).
+input-overlay depends on [libuiohook](https://github.com/kwhat/libuiohook) by [kwhat](https://github.com/kwhat) (through [TolikPylypchuk's fork](https://github.com/TolikPylypchuk/libuiohook), pinned to a commit) licensed under the [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.txt), [mongoose](https://github.com/cesanta/mongoose) licensed under the [GNU General Public License v2.0](https://www.gnu.org/licenses/gpl-2.0.txt), [SDL3](https://libsdl.org) licensed under the [zlib license](https://www.zlib.net/zlib_license.html).
 
 ## More Information:
 - [OBS resource page](https://obsproject.com/forum/resources/input-overlay.552/)

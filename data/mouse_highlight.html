@@ -34,8 +34,20 @@
             }
         }
 
+        // Builds the websocket address. Add ?token=<access token> to this page's
+        // address if the server requires one (see the input-overlay settings);
+        // &host= and &port= connect to another computer or port.
+        function io_websocket_url() {
+            var params = new URLSearchParams(window.location.search);
+            var url = "ws://" + (params.get("host") || "localhost") + ":" + (params.get("port") || "16899") + "/";
+            var token = params.get("token");
+            if (token)
+                url += "?token=" + encodeURIComponent(token);
+            return url;
+        }
+
         function start_websocket() {
-            var ws = new WebSocket("ws://localhost:16899/");
+            var ws = new WebSocket(io_websocket_url());
 
             ws.onmessage = on_data;            ws.onmessage = on_data;
             ws.onerror = (e) => console.log("WebSocket error: " + e);
